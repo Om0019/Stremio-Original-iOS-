@@ -38,12 +38,23 @@ jobs:
           echo "iPhone SDK: $IOS_SDK"
           JOBS=4 bash tools/ios/build-deps.sh sdl mbedtls curl
 
+      - name: MobileVLCKit archive (cached)
+        id: vlccache
+        uses: actions/cache@v4
+        with:
+          path: vlckit.tar.xz
+          key: mobilevlckit-3.6.0-c73b779f-dd8bfdba
+
       - name: MobileVLCKit (the video engine)
         run: |
           set -euo pipefail
           V="$ORIGIN_BUILD/ios/vlckit"; mkdir -p "$V"
-          curl -fsSL https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8bfdba.tar.xz | tar -xJ -C "$V"
-          find "$V" -maxdepth 3 | head -20
+          URL=https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8bfdba.tar.xz
+          for i in 1 2 3 4 5; do
+            [ -s vlckit.tar.xz ] || curl -fSL --retry 5 --retry-all-errors -o vlckit.tar.xz "$URL" || true
+            if tar -xJf vlckit.tar.xz -C "$V"; then break; fi
+            echo "download or extract failed (try $i): fetching again"; rm -f vlckit.tar.xz; rm -rf "$V"; mkdir -p "$V"
+          done
           test -d "$V/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s/MobileVLCKit.framework"
 
       - name: Build the app (compile and link, arm64)
