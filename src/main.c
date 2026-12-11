@@ -568,7 +568,7 @@ int main(int argc, char **argv) {
 #ifndef SB_PHONE
       castlink_draw();
 #endif
-      nerds_draw(); if (getenv("SB_FONTCARD")) { extern void player_dev_fontcard(int k); player_dev_fontcard(atoi(getenv("SB_FONTCARD"))); } } }
+      { extern void dg_draw(void); dg_draw(); } nerds_draw(); if (getenv("SB_FONTCARD")) { extern void player_dev_fontcard(int k); player_dev_fontcard(atoi(getenv("SB_FONTCARD"))); } } }
     Uint32 tB = SDL_GetTicks(); static double accTick, accDraw, accEnd, accPump; accTick += tA - tCpu0; accDraw += tB - tA;
     if (getenv("SB_STATS")) { char fs[96]; snprintf(fs, sizeof fs, "%d fps  %d calls  %d quads  %d MB", fps, gfx_draw_calls(), gfx_quads(), img_used_mb()); text_draw(fs, 1870, 1030, 22, 500, WHITE_A(120), 0, 0, ALIGN_RIGHT); }
     gfx_end();
@@ -620,6 +620,7 @@ int main(int argc, char **argv) {
         { extern double gfx_tgt_ms, ph_grab_ms; extern double gfx_flush_ms(int); static double fl, tg, gr, lastFl; { double v = gfx_flush_ms(0); if (v < lastFl) lastFl = 0; fl = v - lastFl; lastFl = v; } tg = gfx_tgt_ms; gr = ph_grab_ms; static double thr = -1; if (thr < 0) thr = getenv("SB_SLOWMS") ? atof(getenv("SB_SLOWMS")) : 10.0; if (tot > thr && logN < 20) fprintf(stderr, "[slow-in] %.1f ms: ", tot), fprintf(stderr, " flush %.1f targets %.1f glass %.1f ms\n", fl, tg, gr); gfx_tgt_ms = 0; ph_grab_ms = 0; }
         if (tot > (getenv("SB_SLOWMS") ? atof(getenv("SB_SLOWMS")) : 10.0) && logN++ < 20) fprintf(stderr, "[slow] f%d %s %.0f ms: pumps %.0f (events %u net %u pictures %u) tick %u draw %u end %u evict %u gpu %.1f swap %u | %d calls %d quads\n", frame, stress_screen(), tot, accPreFrame, tEv, tNet, tImg, tA - tCpu0, tB - tA, tC - tB, tCpu1 - tC, gpu, tSwap - tCpu1, gfx_draw_calls(), gfx_quads()); } }
     nerds_frame((float)(tCpu1 - tCpu0), gfx_draw_calls(), gfx_quads());
+    { extern void dg_frame(float cpuMs, float swapMs, int calls); dg_frame((float)(tCpu1 - tCpu0), (float)(tSwap - tCpu1), gfx_draw_calls()); }
     static double accCpu, accSwap; static int accN; accCpu += tCpu1 - tCpu0; accSwap += tSwap - tCpu1; accN++;
     { static double gAcc, gMax; static int gN; if (glFinishDev) { double g = (double)(tG1 - tG0) * 1000.0 / (double)SDL_GetPerformanceFrequency(); gAcc += g; if (g > gMax) gMax = g; if (++gN == 300) { fprintf(stderr, "[gpu] %.2f ms a frame (worst %.1f) on %s\n", gAcc / gN, gMax, stress_screen()); gAcc = gMax = 0; gN = 0; } } } /* (development, SB_GLFINISH: the GPU's own time) */
 #ifdef SB_MAC
