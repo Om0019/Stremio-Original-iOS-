@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           V="$ORIGIN_BUILD/ios/vlckit"; mkdir -p "$V"
-          curl -fsSL https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8dfeb1.tar.xz | tar -xJ -C "$V"
+          curl -fsSL https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8bfdba.tar.xz | tar -xJ -C "$V"
           find "$V" -maxdepth 3 | head -20
           test -d "$V/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s/MobileVLCKit.framework"
 
