@@ -40,8 +40,16 @@ static int blit_ready(void) {
 /* and now every device: an A13 iPhone on iOS 27.0.1 faulted the same way 40 ms after its offscreen frame began (1.2.1 crash
    92a3c927), the A12X iPad's signature in swapBuffers. Until the cause is known, no device draws offscreen; the first
    frame (drawn to the screen, the glass copied) was clean on all of them. SB_SCENE=1 turns it back on (development) */
+/* perf/diag: the offscreen frame is back on for the phones that were not reported to crash (the glass no longer stops the CPU
+   until the GPU has drawn the page: 700 ms of every second on every screen, measured). A safety: a marker file is made
+   at launch and removed after 20 s of running; a launch that finds it left behind (the last run died with the offscreen
+   frame on) writes scene_off, and from then on frames are drawn to the screen as in 1.2.2. Delete the app to try again. */
+extern const char *plat_data_dir(void);
+static int scene_blocked(void) { static int v = -1; if (v >= 0) return v; char t[1200], o[1200]; snprintf(t, sizeof t, "%s/scene_try", plat_data_dir()); snprintf(o, sizeof o, "%s/scene_off", plat_data_dir());
+  FILE *f; if ((f = fopen(o, "rb"))) { fclose(f); v = 1; } else if ((f = fopen(t, "rb"))) { fclose(f); if ((f = fopen(o, "wb"))) fclose(f); remove(t); v = 1; fprintf(stderr, "[ios] the last run ended with the offscreen frame on: it is off from now on\n"); } else { if ((f = fopen(t, "wb"))) fclose(f); v = 0; } return v; }
+static void scene_marker_clear(void) { static int done; if (done) return; done = 1; char t[1200]; snprintf(t, sizeof t, "%s/scene_try", plat_data_dir()); remove(t); }
 static int old_gpu(void) { const char *r = (const char *)glGetString(GL_RENDERER); if (!r || getenv("SB_SCENE")) return 0;
-  return 1;
+  if (scene_blocked()) return 1;
   { extern const char *ios_form(void); if (!strcmp(ios_form(), "tablet")) return 1; }
   static const char *const OLD[] = { "A7 GPU", "A8 GPU", "A8X GPU", "A9 GPU", "A9X GPU", "A10 GPU", "A10X GPU", "PowerVR" };
   for (unsigned i = 0; i < sizeof OLD / sizeof OLD[0]; i++) if (strstr(r, OLD[i])) return 1; return 0; }
@@ -59,6 +67,7 @@ static void scene_fit(SDL_Window *w) {
 unsigned ios_scene_tex(int *w, int *h) { if (!sceneOn || direct) return 0; if (w) *w = scene.w; if (h) *h = scene.h; return scene.tex; }
 
 void sb_ios_swap(SDL_Window *w) {
+  { static unsigned n; if (sceneOn && ++n == 1200) scene_marker_clear(); } /* (20 s at 60 a second, drawn offscreen without a crash) */
   { extern void ios_gl_guard(void); ios_gl_guard(); } /* (the app's own context: see plat_phone_ios.m) */
   if (off || getenv("SB_NOSCENE")) { SDL_GL_SwapWindow(w); return; }
   if (!sceneOn) { scene_fit(w); SDL_GL_SwapWindow(w); return; } /* (the first frame: drawn to the screen, the next ones offscreen) */

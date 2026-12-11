@@ -10,6 +10,7 @@ extern double ph_grab_ms, gfx_tgt_ms;
 extern const char *stress_screen(void);
 #ifdef SB_IOS
 extern float ios_draw_scale(void);
+extern unsigned ios_scene_tex(int *w, int *h);
 #endif
 static char line1[160], line2[160];
 void dg_frame(float cpuMs, float swapMs, int calls) {
@@ -25,7 +26,11 @@ void dg_frame(float cpuMs, float swapMs, int calls) {
     scale = ios_draw_scale();
 #endif
     glassSum = (float)(ph_grab_ms - glass0); glass0 = (float)ph_grab_ms; tgtSum = (float)(gfx_tgt_ms - tgt0); tgt0 = (float)gfx_tgt_ms;
-    snprintf(line1, sizeof line1, "%.0f fps  worst %.0f ms  slow %d  px/pt %.2f", n / el, worst, over, scale);
+    const char *mode = "copy";
+#ifdef SB_IOS
+    { int a, b; if (ios_scene_tex(&a, &b)) mode = "OFFSCREEN"; }
+#endif
+    snprintf(line1, sizeof line1, "%.0f fps  worst %.0f ms  slow %d  px/pt %.2f  %s", n / el, worst, over, scale, mode);
     snprintf(line2, sizeof line2, "cpu %.1f swap %.1f  glass %.0f tgt %.0f ms/s  calls %d  %s", cpu / n, swp / n, glassSum, tgtSum, callsSum / n, stress_screen());
     n = over = callsSum = 0; worst = cpu = swp = 0; t0 = now;
   }
