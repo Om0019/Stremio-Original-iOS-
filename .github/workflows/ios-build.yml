@@ -65,11 +65,21 @@ jobs:
           done
           test -d "$V/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s/MobileVLCKit.framework"
 
+      - name: Compiler cache (only changed files compile again)
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.arch }}-
+
       - name: Build the app (compile and link, arm64)
         run: |
           set -euo pipefail
           export IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          brew install ccache >/dev/null
+          export PATH="$(brew --prefix ccache)/libexec:$PATH" CCACHE_BASEDIR="$GITHUB_WORKSPACE" CCACHE_NOHASHDIR=1
           bash tools/ios/build.sh 2>&1 | tee build.log
+          ccache -s | head -6
 
       - name: Pack an unsigned .ipa
         run: |
