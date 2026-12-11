@@ -1,9 +1,8 @@
-name: iOS build check
+name: iOS build
 
-# Compiles the iPhone and iPad app on a macOS runner (real Xcode and iPhone SDK) and uploads the logs.
-# Stage 1 (this file): dependencies (SDL2, mbedTLS, curl) for arm64 iOS, then tools/ios/build.sh with CHECK=1,
-# which compiles every source against the SDK and lists what is still unresolved. No link, no signing.
-# A full unsigned .ipa also needs MobileVLCKit and the torrent engine: added in a later stage.
+# Builds the iPhone and iPad app on a macOS runner (real Xcode and iPhone SDK): SDL2, mbedTLS and curl for arm64 iOS,
+# MobileVLCKit, then tools/ios/build.sh and tools/ios/ipa.sh. The result is an UNSIGNED .ipa (artifact): the sideloading
+# tool signs it. Built without the torrent engine and the other optional libraries (direct and debrid links play).
 
 on:
   workflow_dispatch:
@@ -39,18 +38,39 @@ jobs:
           echo "iPhone SDK: $IOS_SDK"
           JOBS=4 bash tools/ios/build-deps.sh sdl mbedtls curl
 
-      - name: Compile check (CHECK=1)
+      - name: MobileVLCKit (the video engine)
         run: |
           set -euo pipefail
-          export NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"   # (only for Khronos's OpenGL ES headers)
-          CHECK=1 bash tools/ios/build.sh 2>&1 | tee compile-check.log
+          V="$ORIGIN_BUILD/ios/vlckit"; mkdir -p "$V"
+          curl -fsSL https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8dfeb1.tar.xz | tar -xJ -C "$V"
+          find "$V" -maxdepth 3 | head -20
+          test -d "$V/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s/MobileVLCKit.framework"
+
+      - name: Build the app (compile and link, arm64)
+        run: |
+          set -euo pipefail
+          export IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          bash tools/ios/build.sh 2>&1 | tee build.log
+
+      - name: Pack an unsigned .ipa
+        run: |
+          set -euo pipefail
+          bash tools/ios/ipa.sh 2>&1 | tee ipa.log
+          ls -l dist/*.ipa
 
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compile-check
+          name: build-logs
           path: |
-            compile-check.log
-            build/ios-check/missing.txt
+            build.log
+            ipa.log
           if-no-files-found: ignore
+
+      - name: Unsigned .ipa (sideload with Sideloadly, AltStore or SideStore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: stremio-origin-ios-unsigned-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
