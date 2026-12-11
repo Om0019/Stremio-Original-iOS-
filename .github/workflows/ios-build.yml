@@ -1,0 +1,76 @@
+name: iOS build
+
+# Builds the iPhone and iPad app on a macOS runner (real Xcode and iPhone SDK): SDL2, mbedTLS and curl for arm64 iOS,
+# MobileVLCKit, then tools/ios/build.sh and tools/ios/ipa.sh. The result is an UNSIGNED .ipa (artifact): the sideloading
+# tool signs it. Built without the torrent engine and the other optional libraries (direct and debrid links play).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/**, perf/**]
+    paths: ['src/**', 'tools/ios/**', 'third_party/**', 'ios/**', '.github/workflows/ios-build.yml']
+
+jobs:
+  compile-check:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ORIGIN_BUILD: ${{ github.workspace }}/../origin-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: brew install cmake ninja
+
+      - name: Dependency sources
+        run: |
+          set -euo pipefail
+          P="$ORIGIN_BUILD"; mkdir -p "$P/src" "$P/mac"
+          curl -fsSL -o "$P/src/mbedtls-3.6.2.tar.bz2" https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+          curl -fsSL -o "$P/src/curl-8.11.1.tar.xz" https://curl.se/download/curl-8.11.1.tar.xz
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-2.30.12.tar.gz | tar -xz -C "$P/mac"
+          ls "$P/src" "$P/mac"
+
+      - name: Build SDL2, mbedTLS and curl for iOS
+        run: |
+          set -euo pipefail
+          export IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "iPhone SDK: $IOS_SDK"
+          JOBS=4 bash tools/ios/build-deps.sh sdl mbedtls curl
+
+      - name: MobileVLCKit (the video engine)
+        run: |
+          set -euo pipefail
+          V="$ORIGIN_BUILD/ios/vlckit"; mkdir -p "$V"
+          curl -fsSL https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.6.0-c73b779f-dd8bfdba.tar.xz | tar -xJ -C "$V"
+          find "$V" -maxdepth 3 | head -20
+          test -d "$V/MobileVLCKit-binary/MobileVLCKit.xcframework/ios-arm64_armv7_armv7s/MobileVLCKit.framework"
+
+      - name: Build the app (compile and link, arm64)
+        run: |
+          set -euo pipefail
+          export IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          bash tools/ios/build.sh 2>&1 | tee build.log
+
+      - name: Pack an unsigned .ipa
+        run: |
+          set -euo pipefail
+          bash tools/ios/ipa.sh 2>&1 | tee ipa.log
+          ls -l dist/*.ipa
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build.log
+            ipa.log
+          if-no-files-found: ignore
+
+      - name: Unsigned .ipa (sideload with Sideloadly, AltStore or SideStore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: stremio-origin-ios-unsigned-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
