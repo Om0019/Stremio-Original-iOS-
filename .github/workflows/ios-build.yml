@@ -31,6 +31,14 @@ jobs:
           curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-2.30.12.tar.gz | tar -xz -C "$P/mac"
           ls "$P/src" "$P/mac"
 
+      - name: Cache the built libraries (SDL2, mbedTLS, curl, FreeType and the rest)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ORIGIN_BUILD }}/ios/deps
+            build/ios/tp
+          key: ios-libs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ios/build-deps.sh', 'tools/ios/sdl-scenes.patch', 'third_party/**') }}
+
       - name: Build SDL2, mbedTLS and curl for iOS
         run: |
           set -euo pipefail
