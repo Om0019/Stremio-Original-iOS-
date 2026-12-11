@@ -1,0 +1,56 @@
+name: iOS build check
+
+# Compiles the iPhone and iPad app on a macOS runner (real Xcode and iPhone SDK) and uploads the logs.
+# Stage 1 (this file): dependencies (SDL2, mbedTLS, curl) for arm64 iOS, then tools/ios/build.sh with CHECK=1,
+# which compiles every source against the SDK and lists what is still unresolved. No link, no signing.
+# A full unsigned .ipa also needs MobileVLCKit and the torrent engine: added in a later stage.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/**, perf/**]
+    paths: ['src/**', 'tools/ios/**', 'third_party/**', 'ios/**', '.github/workflows/ios-build.yml']
+
+jobs:
+  compile-check:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      ORIGIN_BUILD: ${{ github.workspace }}/../origin-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: brew install cmake ninja
+
+      - name: Dependency sources
+        run: |
+          set -euo pipefail
+          P="$ORIGIN_BUILD"; mkdir -p "$P/src" "$P/mac"
+          curl -fsSL -o "$P/src/mbedtls-3.6.2.tar.bz2" https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2
+          curl -fsSL -o "$P/src/curl-8.11.1.tar.xz" https://curl.se/download/curl-8.11.1.tar.xz
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-2.30.12.tar.gz | tar -xz -C "$P/mac"
+          ls "$P/src" "$P/mac"
+
+      - name: Build SDL2, mbedTLS and curl for iOS
+        run: |
+          set -euo pipefail
+          export IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "iPhone SDK: $IOS_SDK"
+          JOBS=4 bash tools/ios/build-deps.sh sdl mbedtls curl
+
+      - name: Compile check (CHECK=1)
+        run: |
+          set -euo pipefail
+          export NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"   # (only for Khronos's OpenGL ES headers)
+          CHECK=1 bash tools/ios/build.sh 2>&1 | tee compile-check.log
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compile-check
+          path: |
+            compile-check.log
+            build/ios-check/missing.txt
+          if-no-files-found: ignore
