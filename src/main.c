@@ -575,7 +575,7 @@ int main(int argc, char **argv) {
     Uint32 tC = SDL_GetTicks(); accEnd += tC - tB;
     img_release_unused(0);
     Uint32 tCpu1 = SDL_GetTicks(); accPump += tCpu1 - tC;
-    static int glFinishDev = -1; if (glFinishDev < 0) glFinishDev = getenv("SB_GLFINISH") != NULL; /* development: the GPU's own time shows as "gpu" */
+    static int glFinishDev = -1; if (glFinishDev < 0) glFinishDev = 1; /* perf/diag: always (the overlay shows the GPU's own time) */ /* development: the GPU's own time shows as "gpu" */
     Uint64 tG0 = SDL_GetPerformanceCounter(); if (glFinishDev) glFinish(); Uint64 tG1 = SDL_GetPerformanceCounter();
     SDL_GL_SwapWindow(win); Uint32 tSwap = SDL_GetTicks();
     { /* the rate the screen really takes frames at: a webOS 4 TV takes 48 a second, not its panel's 60 (paced at 60, a
@@ -620,7 +620,7 @@ int main(int argc, char **argv) {
         { extern double gfx_tgt_ms, ph_grab_ms; extern double gfx_flush_ms(int); static double fl, tg, gr, lastFl; { double v = gfx_flush_ms(0); if (v < lastFl) lastFl = 0; fl = v - lastFl; lastFl = v; } tg = gfx_tgt_ms; gr = ph_grab_ms; static double thr = -1; if (thr < 0) thr = getenv("SB_SLOWMS") ? atof(getenv("SB_SLOWMS")) : 10.0; if (tot > thr && logN < 20) fprintf(stderr, "[slow-in] %.1f ms: ", tot), fprintf(stderr, " flush %.1f targets %.1f glass %.1f ms\n", fl, tg, gr); gfx_tgt_ms = 0; ph_grab_ms = 0; }
         if (tot > (getenv("SB_SLOWMS") ? atof(getenv("SB_SLOWMS")) : 10.0) && logN++ < 20) fprintf(stderr, "[slow] f%d %s %.0f ms: pumps %.0f (events %u net %u pictures %u) tick %u draw %u end %u evict %u gpu %.1f swap %u | %d calls %d quads\n", frame, stress_screen(), tot, accPreFrame, tEv, tNet, tImg, tA - tCpu0, tB - tA, tC - tB, tCpu1 - tC, gpu, tSwap - tCpu1, gfx_draw_calls(), gfx_quads()); } }
     nerds_frame((float)(tCpu1 - tCpu0), gfx_draw_calls(), gfx_quads());
-    { extern void dg_frame(float cpuMs, float swapMs, int calls); dg_frame((float)(tCpu1 - tCpu0), (float)(tSwap - tCpu1), gfx_draw_calls()); }
+    { extern void dg_frame(float cpuMs, float swapMs, int calls, float tickMs, float drawMs, float endMs, float gpuMs); dg_frame((float)(tCpu1 - tCpu0), (float)(tSwap - tCpu1), gfx_draw_calls(), (float)(tA - tCpu0), (float)(tB - tA), (float)(tC - tB), (float)((double)(tG1 - tG0) * 1000.0 / (double)SDL_GetPerformanceFrequency())); }
     static double accCpu, accSwap; static int accN; accCpu += tCpu1 - tCpu0; accSwap += tSwap - tCpu1; accN++;
     { static double gAcc, gMax; static int gN; if (glFinishDev) { double g = (double)(tG1 - tG0) * 1000.0 / (double)SDL_GetPerformanceFrequency(); gAcc += g; if (g > gMax) gMax = g; if (++gN == 300) { fprintf(stderr, "[gpu] %.2f ms a frame (worst %.1f) on %s\n", gAcc / gN, gMax, stress_screen()); gAcc = gMax = 0; gN = 0; } } } /* (development, SB_GLFINISH: the GPU's own time) */
 #ifdef SB_MAC

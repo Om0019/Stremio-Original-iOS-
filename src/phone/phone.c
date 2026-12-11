@@ -436,6 +436,7 @@ static int lvl_fit(GfxTarget *t, int w, int h) { if (t->fbo && (t->w != w || t->
 static void lvl_blit(GfxTarget *d, GLuint tex, float u0, float v0, float u1, float v1) { gfx_target_begin(d, 0xff000000u); gfx_image(tex, 0, 0, SB_W, d->h * SB_W / (float)d->w, 0, WHITE_A(255), u0, v0, u1, v1); gfx_target_end(); }
 static void glass_band_(float top, float bottom) {
   extern int gfx_in_target(void); if (phGhost || gfx_in_target()) return; glassOk = 0; /* (a page drawn under a swipe, or into a picture: no grab in the middle of it; what was grabbed for it stays) */ /* (a page drawn under a swipe, or into a picture: no grab in the middle of it, its glass plain) */ float sc = gfx_scale(); int W = (int)(SB_W * sc + 0.5f), H = (int)((bottom - top) * sc + 0.5f), Y = (int)((SB_H - bottom) * sc + 0.5f); if (W < 8 || H < 8) return;
+  extern double dg_gl[4]; Uint64 tqS = SDL_GetPerformanceCounter();
   gfx_flush();
 #ifdef SB_IOS
   Uint64 tqA = SDL_GetPerformanceCounter();
@@ -451,12 +452,14 @@ static void glass_band_(float top, float bottom) {
 #ifdef SB_IOS
   }
 #endif
+  Uint64 tqC = SDL_GetPerformanceCounter();
   int bw = W / 8 > 4 ? W / 8 : 4, bh = H / 8 > 4 ? H / 8 : 4; /* (perf/glass: an eighth, was a quarter: the same softness from 3 pass pairs, not 8) */ /* (a quarter of the screen's pixels: smooth under the glass, no blocks) */
   for (int i = 0; i < 2; i++) { if (gb[i].fbo && (gb[i].w != bw || gb[i].h != bh)) gfx_target_free(&gb[i]); if (!gb[i].fbo && !gfx_target_create(&gb[i], bw, bh)) return; }
   gfx_target_begin(&gb[0], 0xff000000u); gfx_image(srcTex, 0, 0, SB_W, bh * SB_W / bw, 0, WHITE_A(255), su0, sv0, su1, sv1); gfx_target_end();
   static const float spread[3] = { 1.9f, 1.9f, 1.9f }; /* (the same softness as three wide steps (2, 3.6, 5.2), made of small ones: a 9-tap pass with taps more than ~3 texels apart leaves lines and steps in the glass) */
   for (int i = 0; i < 3; i++) { gfx_blur_pass(&gb[1], gb[0].tex, bw, bh, 0, spread[i]); gfx_blur_pass(&gb[0], gb[1].tex, bw, bh, 1, spread[i]); }
   Uint64 tqB = SDL_GetPerformanceCounter(); /* (iOS: the glass's parts timed, see below) */
+  { double k = 1000.0 / (double)SDL_GetPerformanceFrequency(); dg_gl[0] += (double)(tqC - tqS) * k; dg_gl[1] += (double)(tqB - tqC) * k; dg_gl[3] += 1; } /* (perf/diag: flush + copy, blur, grabs) */
 #ifdef SB_IOS
   { extern double ph_glass_a; ph_glass_a += (double)(tqB - tqA) * 1000.0 / (double)SDL_GetPerformanceFrequency(); }
 #endif
